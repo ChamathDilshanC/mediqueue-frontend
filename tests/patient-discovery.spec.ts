@@ -160,6 +160,7 @@ test("patient finds nearest hospital, enrolls, confirms a session and sees live 
         branch_id: "colombo",
         full_name: "Nimal Perera",
         mobile: "0771234567",
+        nic: "199012345678",
       });
       enrolled = true;
       return route.fulfill({ status: 201, json: { id: "patient" } });
@@ -167,6 +168,7 @@ test("patient finds nearest hospital, enrolls, confirms a session and sees live 
     if (path.endsWith("/appointments")) {
       expect(route.request().postDataJSON()).toEqual({
         schedule_id: "session",
+        quotation_items: [],
       });
       booked = true;
       return route.fulfill({
@@ -216,6 +218,7 @@ test("patient finds nearest hospital, enrolls, confirms a session and sees live 
   ).toBeDisabled();
   await page.getByLabel("Full name", { exact: true }).fill("Nimal Perera");
   await page.getByLabel("Mobile number").fill("0771234567");
+  await page.getByLabel("NIC number").fill("199012345678");
   await page.getByRole("button", { name: "Create patient profile" }).click();
   await expect(
     page.getByText("Your profile is ready. Choose a session below."),
