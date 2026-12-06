@@ -237,6 +237,13 @@ export function PatientPortal({
       setPaymentStage(null);
     }
   }
+  // A payment choice applies only when the selected services have a price.
+  // The API rejects a payment choice for an appointment without a quotation
+  // (409), so a booking without one is a plain request the hospital reviews.
+  const confirmTotal = (confirmSlot?.quotation_template ?? [])
+    .filter((item) => selectedQuotationItems.includes(item.name))
+    .reduce((total, item) => total + (Number(item.amount) || 0), 0);
+  const paymentRequired = confirmTotal > 0;
   async function bookAppointment() {
     if (!confirmSlot) return;
     setBusy(true);
@@ -250,7 +257,7 @@ export function PatientPortal({
           quotation_items: selectedQuotationItems,
         }),
       });
-      if (selectedPaymentMethod === "ONLINE") {
+      if (paymentRequired && selectedPaymentMethod === "ONLINE") {
         setPaymentStage("connecting");
         const payment = await request(`appointments/${booking.id}/payment`, {
           method: "POST",
@@ -261,7 +268,7 @@ export function PatientPortal({
           window.location.href = payment.checkout_url;
           return;
         }
-      } else {
+      } else if (paymentRequired) {
         await request(`appointments/${booking.id}/payment`, {
           method: "POST",
           body: JSON.stringify({ method: "PAY_AT_HOSPITAL" }),
@@ -271,13 +278,17 @@ export function PatientPortal({
       setSessionAttempt((value) => value + 1);
       setConfirmSlot(null);
       setNotice(
-        selectedPaymentMethod === "ONLINE"
+        !paymentRequired
           ? si
-            ? "Online ගෙවීම ආරම්භ කළ හැකිය."
-            : "Your online payment preference was saved."
-          : si
-            ? "හමුවීම ඉල්ලා ඇති අතර රෝහලට පැමිණ ගෙවීමට තෝරාගෙන ඇත."
-            : "Appointment requested. You can pay at the hospital.",
+            ? "හමුවීම ඉල්ලා ඇත. රෝහලේ අනුමැතිය මගේ හමුවීම් යටතේ බලන්න."
+            : "Appointment requested. The hospital will review it. Track the status under My appointments."
+          : selectedPaymentMethod === "ONLINE"
+            ? si
+              ? "Online ගෙවීම ආරම්භ කළ හැකිය."
+              : "Your online payment preference was saved."
+            : si
+              ? "හමුවීම ඉල්ලා ඇති අතර රෝහලට පැමිණ ගෙවීමට තෝරාගෙන ඇත."
+              : "Appointment requested. You can pay at the hospital.",
       );
     } catch (e) {
       setError((e as Error).message);
@@ -919,27 +930,29 @@ export function PatientPortal({
                 ))}
               </div>
             )}
-            <div className="booking-payment-options">
-              <strong>{si ? "ගෙවීමේ ක්‍රමය" : "Payment method"}</strong>
-              <label>
-                <input
-                  type="radio"
-                  name="appointment-payment-method"
-                  checked={selectedPaymentMethod === "ONLINE"}
-                  onChange={() => setSelectedPaymentMethod("ONLINE")}
-                />
-                <span>{si ? "Stripe හරහා online ගෙවන්න" : "Pay online with Stripe"}</span>
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="appointment-payment-method"
-                  checked={selectedPaymentMethod === "PAY_AT_HOSPITAL"}
-                  onChange={() => setSelectedPaymentMethod("PAY_AT_HOSPITAL")}
-                />
-                <span>{si ? "රෝහලට පැමිණ ගෙවන්න" : "Pay at the hospital"}</span>
-              </label>
-            </div>
+            {paymentRequired && (
+              <div className="booking-payment-options">
+                <strong>{si ? "ගෙවීමේ ක්‍රමය" : "Payment method"}</strong>
+                <label>
+                  <input
+                    type="radio"
+                    name="appointment-payment-method"
+                    checked={selectedPaymentMethod === "ONLINE"}
+                    onChange={() => setSelectedPaymentMethod("ONLINE")}
+                  />
+                  <span>{si ? "Stripe හරහා online ගෙවන්න" : "Pay online with Stripe"}</span>
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="appointment-payment-method"
+                    checked={selectedPaymentMethod === "PAY_AT_HOSPITAL"}
+                    onChange={() => setSelectedPaymentMethod("PAY_AT_HOSPITAL")}
+                  />
+                  <span>{si ? "රෝහලට පැමිණ ගෙවන්න" : "Pay at the hospital"}</span>
+                </label>
+              </div>
+            )}
             <p>
               {si
                 ? "මෙය වෛද්‍ය සැසියේ ආරම්භක වේලාවයි. ඔබේ වාරය සඳහා පෝලිම් තොරතුරු බලන්න."
