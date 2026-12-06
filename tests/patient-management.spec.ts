@@ -90,12 +90,19 @@ test("patient sign in, enrollment, booking, records and cancellation", async ({
         ],
       });
     if (path.endsWith("/profiles")) {
+      expect(route.request().postDataJSON()).toEqual({
+        branch_id: "center",
+        full_name: "Test Patient",
+        mobile: "0771234567",
+        nic: "901234567V",
+      });
       enrolled = true;
       return route.fulfill({ status: 201, json: { id: "patient" } });
     }
     if (path.endsWith("/appointments")) {
       expect(route.request().postDataJSON()).toEqual({
         schedule_id: "schedule",
+        quotation_items: [],
       });
       booked = true;
       return route.fulfill({ status: 201, json: { id: "booking" } });
@@ -129,6 +136,19 @@ test("patient sign in, enrollment, booking, records and cancellation", async ({
   ).toBeDisabled();
   await page.getByLabel("Full name").fill("Test Patient");
   await page.getByLabel("Mobile number").fill("0771234567");
+  // The NIC is required and validated before anything is sent.
+  const nic = page.getByLabel("NIC number");
+  await page.getByRole("button", { name: "Create patient profile" }).click();
+  expect(
+    await nic.evaluate((el: HTMLInputElement) => el.validity.valueMissing),
+  ).toBe(true);
+  await nic.fill("12345");
+  await page.getByRole("button", { name: "Create patient profile" }).click();
+  expect(
+    await nic.evaluate((el: HTMLInputElement) => el.validity.patternMismatch),
+  ).toBe(true);
+  expect(enrolled).toBe(false);
+  await nic.fill("901234567V");
   await page.getByRole("button", { name: "Create patient profile" }).click();
   await expect(
     page.getByRole("button", { name: "Book session" }),
@@ -146,6 +166,11 @@ test("patient sign in, enrollment, booking, records and cancellation", async ({
     fullPage: true,
   });
   await page.getByRole("button", { name: "Cancel appointment" }).click();
+  // A cancelled appointment leaves the Active tab and is listed under Invalid.
+  await expect(page.getByRole("tab", { name: /Active/ })).toContainText("0");
+  await expect(page.getByText("No active appointments.")).toBeVisible();
+  await page.getByRole("tab", { name: /Invalid/ }).click();
+  await expect(page.getByRole("tab", { name: /Invalid/ })).toContainText("1");
   await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
