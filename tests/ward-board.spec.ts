@@ -182,3 +182,23 @@ test("patient portal hides non-JSON server diagnostics and shows own stay detail
   ).toBeVisible();
   await expect(page.getByText("Bed: A-01", { exact: true })).toBeVisible();
 });
+
+test("patient portal explains a server error in the patient's language", async ({
+  page,
+  context,
+}) => {
+  await context.addCookies([
+    { name: "mq_language", value: "si", url: "http://127.0.0.1:3100" },
+  ]);
+  await page.route("**/api/backend/patient/centers", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/api/backend/patient/overview", (route) =>
+    route.fulfill({ status: 500, json: { detail: "private SQL diagnostics" } }),
+  );
+  await page.goto("/patient");
+  await expect(
+    page.getByText("සෞඛ්‍ය සේවා දත්ත දැනට ලබාගත නොහැක. නැවත උත්සාහ කරන්න."),
+  ).toBeVisible();
+  await expect(page.getByText(/private SQL|unexpected problem/)).toHaveCount(0);
+});
